@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monte Carlo Neutron Escape Game</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg: #080b12;
+      --panel: rgba(14, 20, 33, 0.86);
+      --panel2: rgba(22, 31, 49, 0.82);
+      --text: #eaf2ff;
+      --muted: #92a2bc;
+      --blue: #4da3ff;
+      --green: #4dff9a;
+      --red: #ff5868;
+      --amber: #ffc24d;
+      --gray: #9aa4b2;
+      --purple: #b47dff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 20% 10%, rgba(62, 121, 255, 0.18), transparent 26%),
+        radial-gradient(circle at 80% 70%, rgba(255, 194, 77, 0.10), transparent 30%),
+        linear-gradient(180deg, #090d16, #05070c 60%, #030409);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    #game {
+      position: fixed;
+      inset: 0;
+    }
+
+    .hud {
+      position: fixed;
+      left: 18px;
+      top: 18px;
+      width: min(390px, calc(100vw - 36px));
+      background: var(--panel);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: 0 24px 60px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.06);
+      backdrop-filter: blur(14px);
+      border-radius: 22px;
+      padding: 18px;
+      z-index: 5;
+    }
+
+    .titleRow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      font-size: 19px;
+      line-height: 1.05;
+      margin: 0;
+      letter-spacing: -0.02em;
+    }
+
+    .badge {
+      font-size: 12px;
+      color: #06100b;
+      font-weight: 800;
+      padding: 7px 10px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--green), #c7ffd8);
+      white-space: nowrap;
+    }
+
+    .sub {
+      margin: 0 0 14px 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin: 14px 0;
+    }
+
+    .stat {
+      padding: 12px;
+      background: rgba(255,255,255,0.055);
+      border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 16px;
+    }
+
+    .label {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 5px;
+    }
+
+    .value {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .value.good { color: var(--green); }
+    .value.bad { color: var(--red); }
+    .value.warn { color: var(--amber); }
+
+    .row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    button, select {
+      appearance: none;
+      border: 1px solid rgba(255,255,255,0.15);
+      background: rgba(255,255,255,0.08);
+      color: var(--text);
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-weight: 750;
+      cursor: pointer;
+      transition: 140ms transform ease, 140ms background ease, 140ms border-color ease;
+    }
+
+    button:hover, select:hover {
+      background: rgba(255,255,255,0.13);
+      transform: translateY(-1px);
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, rgba(77,163,255,0.95), rgba(180,125,255,0.90));
+      border-color: rgba(255,255,255,0.25);
+      color: white;
+      box-shadow: 0 12px 30px rgba(77,163,255,0.20);
+    }
+
+    button.danger {
+      background: rgba(255,88,104,0.16);
+      border-color: rgba(255,88,104,0.35);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .levels {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 7px;
+      margin: 12px 0;
+    }
+
+    .levelDot {
+      height: 9px;
+      border-radius: 99px;
+      background: rgba(255,255,255,0.12);
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .levelDot.active { background: linear-gradient(90deg, var(--blue), var(--purple)); }
+    .levelDot.done { background: linear-gradient(90deg, var(--green), #d6ffe5); }
+
+    .instructions {
+      margin-top: 13px;
+      background: rgba(0,0,0,0.20);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px;
+      padding: 12px;
+      color: #c9d6ec;
+      font-size: 13px;
+      line-height: 1.48;
+    }
+
+    .eventLog {
+      margin-top: 12px;
+      max-height: 126px;
+      overflow: auto;
+      padding-right: 4px;
+      color: #b8c5da;
+      font-size: 12px;
+      line-height: 1.42;
+    }
+
+    .logLine {
+      padding: 6px 8px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.045);
+      margin-bottom: 6px;
+    }
+
+    .rightPanel {
+      position: fixed;
+      right: 18px;
+      top: 18px;
+      width: min(340px, calc(100vw - 36px));
+      background: var(--panel);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: 0 24px 60px rgba(0,0,0,0.30);
+      backdrop-filter: blur(14px);
+      border-radius: 22px;
+      padding: 16px;
+      z-index: 5;
+    }
+
+    .levelName {
+      font-weight: 850;
+      font-size: 16px;
+      margin-bottom: 6px;
+    }
+
+    .paramGrid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .param {
+      padding: 10px;
+      border-radius: 14px;
+      background: rgba(255,255,255,0.055);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .param b {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 650;
+      margin-bottom: 3px;
+    }
+
+    .param span {
+      font-weight: 850;
+    }
+
+    .centerMessage {
+      position: fixed;
+      left: 50%;
+      bottom: 28px;
+      transform: translateX(-50%);
+      padding: 14px 18px;
+      background: rgba(7, 10, 17, 0.82);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 18px;
+      color: #eaf2ff;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.35);
+      backdrop-filter: blur(12px);
+      z-index: 8;
+      font-size: 14px;
+      text-align: center;
+      max-width: min(720px, calc(100vw - 36px));
+    }
+
+    .crosshair {
+      position: fixed;
+      width: 18px;
+      height: 18px;
+      border: 2px solid rgba(234,242,255,0.85);
+      border-radius: 50%;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      z-index: 9;
+      box-shadow: 0 0 20px rgba(77,163,255,0.6);
+      display: none;
+    }
+
+    .crosshair::after {
+      content: "";
+      position: absolute;
+      left: 50%; top: 50%;
+      width: 4px; height: 4px;
+      background: var(--green);
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 10px;
+      margin-top: 10px;
+      color: #c5d2e7;
+      font-size: 12px;
+    }
+
+    .key { display: inline-flex; align-items: center; gap: 5px; }
+    .swatch { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+    @media (max-width: 900px) {
+      .rightPanel { display: none; }
+      .hud { width: calc(100vw - 36px); }
+    }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <div class="crosshair" id="crosshair"></div>
+
+  <section class="hud">
+    <div class="titleRow">
+      <h1>Monte Carlo<br/>Neutron Escape</h1>
+      <div class="badge" id="stateBadge">READY</div>
+    </div>
+    <p class="sub">You are the branching genealogy of a neutron. Aim each surviving descendant through the green face. The red face penalizes you.</p>
+
+    <div class="levels" id="levelDots"></div>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="label">Score</div>
+        <div class="value" id="scoreValue">0</div>
+      </div>
+      <div class="stat">
+        <div class="label">Target</div>
+        <div class="value good" id="targetValue">+1</div>
+      </div>
+      <div class="stat">
+        <div class="label">Queue</div>
+        <div class="value" id="queueValue">0</div>
+      </div>
+      <div class="stat">
+        <div class="label">Generation</div>
+        <div class="value warn" id="genValue">0</div>
+      </div>
+    </div>
+
+    <div class="row">
+      <button class="primary" id="startBtn">Start Level</button>
+      <button id="nextBtn" disabled>Next Level</button>
+      <button class="danger" id="resetBtn">Reset</button>
+      <select id="speedSelect" title="Playback speed">
+        <option value="0.7">Slow</option>
+        <option value="1.25" selected>Medium</option>
+        <option value="2.4">Fast</option>
+      </select>
+    </div>
+
+    <div class="instructions" id="instructions">
+      <b>How to play:</b> Drag to orbit the camera. When the game asks for an aim, click a point in space. The neutron flies continuously until it scatters, gets absorbed, fissions, or escapes.
+    </div>
+
+    <div class="eventLog" id="eventLog"></div>
+  </section>
+
+  <section class="rightPanel">
+    <div class="levelName" id="levelName">Level 1 — First Leakage</div>
+    <div class="sub" id="levelText">Learn the geometry: no fission, low absorption, just get a descendant out through the green face.</div>
+    <div class="paramGrid">
+      <div class="param"><b>Slab L</b><span id="paramL">2.0 mfp</span></div>
+      <div class="param"><b>Scatter</b><span id="paramS">0.85</span></div>
+      <div class="param"><b>Absorb</b><span id="paramA">0.15</span></div>
+      <div class="param"><b>Fission</b><span id="paramF">0.00</span></div>
+      <div class="param"><b>Mean daughters</b><span id="paramNu">—</span></div>
+      <div class="param"><b>Kill chance</b><span id="paramKill">15%</span></div>
+    </div>
+    <div class="legend">
+      <span class="key"><span class="swatch" style="background:#4da3ff"></span>scatter</span>
+      <span class="key"><span class="swatch" style="background:#ffc24d"></span>fission</span>
+      <span class="key"><span class="swatch" style="background:#9aa4b2"></span>absorb</span>
+      <span class="key"><span class="swatch" style="background:#4dff9a"></span>good escape</span>
+      <span class="key"><span class="swatch" style="background:#ff5868"></span>bad escape</span>
+    </div>
+  </section>
+
+  <div class="centerMessage" id="message">Start Level 1. Your first neutron begins inside the slab; every flight path is sampled by Monte Carlo.</div>
+
+  <script>
+    const COLORS = {
+      scatter: 0x4da3ff,
+      fission: 0xffc24d,
+      absorb: 0x9aa4b2,
+      good: 0x4dff9a,
+      bad: 0xff5868,
+      active: 0xffffff,
+      aim: 0xb47dff,
+      slab: 0x2a3956
+    };
+
+    const LEVELS = [
+      { name: "Level 1 — First Leakage", L: 2.0, ps: 0.85, pa: 0.15, pf: 0.00, nu: 0, target: 1, maxEvents: 70,
+        text: "No fission yet. Learn the geometry and escape through the green face." },
+      { name: "Level 2 — Longer Walk", L: 3.5, ps: 0.75, pa: 0.25, pf: 0.00, nu: 0, target: 1, maxEvents: 90,
+        text: "A thicker slab means more collisions before escape. Aim directly; lingering is dangerous." },
+      { name: "Level 3 — First Branch", L: 2.5, ps: 0.65, pa: 0.20, pf: 0.15, nu: 2.5, target: 2, maxEvents: 140,
+        text: "Fission creates daughters. You play each descendant sequentially as a branching tree." },
+      { name: "Level 4 — Dynasty Management", L: 4.0, ps: 0.55, pa: 0.20, pf: 0.25, nu: 2.5, target: 3, maxEvents: 210,
+        text: "Heavy branching in a thick slab. Use fission near the green face; avoid building a dynasty near red." },
+      { name: "Level 5 — Critical Room", L: 3.0, ps: 0.50, pa: 0.25, pf: 0.25, nu: 3.0, target: 5, maxEvents: 280,
+        text: "Boss level. Near-critical branching means big upside, high variance, and catastrophic wrong-way leakage." }
+    ];
+
+    const state = {
+      levelIndex: 0,
+      score: 0,
+      queue: [],
+      current: null,
+      mode: "idle",
+      speed: 1.25,
+      eventCount: 0,
+      successes: {},
+      flight: null,
+      aimPoint: null,
+      aimLine: null,
+      activeDot: null,
+      markers: [],
+      trails: [],
+      dragStart: null,
+      dragging: false,
+      orbit: { theta: 0.78, phi: 1.05, radius: 8.4, target: new THREE.Vector3(0,0,1.5) }
+    };
+
+    const container = document.getElementById("game");
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x05070c, 0.045);
+
+    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.05, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    container.appendChild(renderer.domElement);
+
+    const ambient = new THREE.AmbientLight(0x9fb8ff, 0.6);
+    scene.add(ambient);
+    const key = new THREE.DirectionalLight(0xffffff, 0.9);
+    key.position.set(4, 7, 9);
+    scene.add(key);
+    const fill = new THREE.PointLight(0x4da3ff, 0.8, 18);
+    fill.position.set(-4, -3, 3);
+    scene.add(fill);
+
+    const world = new THREE.Group();
+    scene.add(world);
+
+    const slabGroup = new THREE.Group();
+    world.add(slabGroup);
+
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    const aimPlane = new THREE.Plane();
+    const tempVec = new THREE.Vector3();
+
+    const ui = {
+      stateBadge: document.getElementById("stateBadge"),
+      scoreValue: document.getElementById("scoreValue"),
+      targetValue: document.getElementById("targetValue"),
+      queueValue: document.getElementById("queueValue"),
+      genValue: document.getElementById("genValue"),
+      startBtn: document.getElementById("startBtn"),
+      nextBtn: document.getElementById("nextBtn"),
+      resetBtn: document.getElementById("resetBtn"),
+      speedSelect: document.getElementById("speedSelect"),
+      instructions: document.getElementById("instructions"),
+      eventLog: document.getElementById("eventLog"),
+      message: document.getElementById("message"),
+      crosshair: document.getElementById("crosshair"),
+      levelName: document.getElementById("levelName"),
+      levelText: document.getElementById("levelText"),
+      levelDots: document.getElementById("levelDots"),
+      paramL: document.getElementById("paramL"),
+      paramS: document.getElementById("paramS"),
+      paramA: document.getElementById("paramA"),
+      paramF: document.getElementById("paramF"),
+      paramNu: document.getElementById("paramNu"),
+      paramKill: document.getElementById("paramKill")
+    };
+
+    function randExp(mean = 1) {
+      return -Math.log(Math.max(1e-12, Math.random())) * mean;
+    }
+
+    function isotropicDirection() {
+      const mu = 2 * Math.random() - 1;
+      const phi = 2 * Math.PI * Math.random();
+      const s = Math.sqrt(Math.max(0, 1 - mu * mu));
+      return new THREE.Vector3(s * Math.cos(phi), s * Math.sin(phi), mu).normalize();
+    }
+
+    function daughterCount(mean) {
+      const base = Math.floor(mean);
+      const frac = mean - base;
+      return base + (Math.random() < frac ? 1 : 0);
+    }
+
+    function level() { return LEVELS[state.levelIndex]; }
+
+    function clearGroup(group) {
+      while (group.children.length) {
+        const obj = group.children.pop();
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+          else obj.material.dispose();
+        }
+      }
+    }
+
+    function buildSlab() {
+      clearGroup(slabGroup);
+      const L = level().L;
+      const width = Math.max(5.5, L * 1.65);
+      const depth = Math.max(5.5, L * 1.65);
+
+      const boxGeo = new THREE.BoxGeometry(width, depth, L);
+      const boxMat = new THREE.MeshStandardMaterial({
+        color: COLORS.slab,
+        transparent: true,
+        opacity: 0.12,
+        roughness: 0.55,
+        metalness: 0.05
+      });
+      const box = new THREE.Mesh(boxGeo, boxMat);
+      box.position.z = L / 2;
+      slabGroup.add(box);
+
+      const edgeGeo = new THREE.EdgesGeometry(boxGeo);
+      const edgeMat = new THREE.LineBasicMaterial({ color: 0x8ba8d8, transparent: true, opacity: 0.35 });
+      const edges = new THREE.LineSegments(edgeGeo, edgeMat);
+      edges.position.copy(box.position);
+      slabGroup.add(edges);
+
+      addFacePlane(0, width, depth, COLORS.bad, 0.18);
+      addFacePlane(L, width, depth, COLORS.good, 0.18);
+
+      const grid = new THREE.GridHelper(width, 12, 0x32405c, 0x1c2639);
+      grid.rotation.x = Math.PI / 2;
+      grid.position.z = 0;
+      slabGroup.add(grid);
+
+      const grid2 = new THREE.GridHelper(width, 12, 0x315040, 0x1b3528);
+      grid2.rotation.x = Math.PI / 2;
+      grid2.position.z = L;
+      slabGroup.add(grid2);
+
+      state.orbit.target.set(0, 0, L / 2);
+      updateCamera();
+    }
+
+    function addFacePlane(z, width, depth, color, opacity) {
+      const geo = new THREE.PlaneGeometry(width, depth);
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide });
+      const plane = new THREE.Mesh(geo, mat);
+      plane.position.z = z;
+      slabGroup.add(plane);
+    }
+
+    function makeLine(start, end, color, opacity = 0.6, linewidth = 1) {
+      const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
+      const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity, linewidth });
+      const line = new THREE.Line(geo, mat);
+      world.add(line);
+      state.trails.push(line);
+      return line;
+    }
+
+    function makeSphere(pos, color, radius = 0.055, opacity = 1) {
+      const geo = new THREE.SphereGeometry(radius, 16, 12);
+      const mat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.28, transparent: opacity < 1, opacity });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.copy(pos);
+      world.add(mesh);
+      state.markers.push(mesh);
+      return mesh;
+    }
+
+    function makeActiveDot() {
+      if (state.activeDot) world.remove(state.activeDot);
+      const geo = new THREE.SphereGeometry(0.085, 24, 18);
+      const mat = new THREE.MeshStandardMaterial({ color: COLORS.active, emissive: COLORS.blue, emissiveIntensity: 0.9 });
+      state.activeDot = new THREE.Mesh(geo, mat);
+      world.add(state.activeDot);
+      return state.activeDot;
+    }
+
+    function clearRunGeometry() {
+      [...state.trails, ...state.markers].forEach(obj => {
+        world.remove(obj);
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) obj.material.dispose();
+      });
+      state.trails = [];
+      state.markers = [];
+      if (state.activeDot) {
+        world.remove(state.activeDot);
+        state.activeDot.geometry.dispose();
+        state.activeDot.material.dispose();
+        state.activeDot = null;
+      }
+      if (state.aimLine) {
+        world.remove(state.aimLine);
+        state.aimLine.geometry.dispose();
+        state.aimLine.material.dispose();
+        state.aimLine = null;
+      }
+    }
+
+    function updateCamera() {
+      const { theta, phi, radius, target } = state.orbit;
+      const x = target.x + radius * Math.sin(phi) * Math.cos(theta);
+      const y = target.y + radius * Math.sin(phi) * Math.sin(theta);
+      const z = target.z + radius * Math.cos(phi);
+      camera.position.set(x, y, z);
+      camera.lookAt(target);
+    }
+
+    function updateUI() {
+      const L = level();
+      ui.scoreValue.textContent = state.score;
+      ui.scoreValue.className = "value" + (state.score >= L.target ? " good" : state.score < 0 ? " bad" : "");
+      ui.targetValue.textContent = `+${L.target}`;
+      ui.queueValue.textContent = state.queue.length;
+      ui.genValue.textContent = state.current ? state.current.generation : 0;
+      ui.levelName.textContent = L.name;
+      ui.levelText.textContent = L.text;
+      ui.paramL.textContent = `${L.L.toFixed(1)} mfp`;
+      ui.paramS.textContent = L.ps.toFixed(2);
+      ui.paramA.textContent = L.pa.toFixed(2);
+      ui.paramF.textContent = L.pf.toFixed(2);
+      ui.paramNu.textContent = L.nu ? L.nu.toFixed(1) : "—";
+      ui.paramKill.textContent = `${Math.round((L.pa + L.pf) * 100)}%`;
+      ui.stateBadge.textContent = state.mode.toUpperCase();
+      ui.nextBtn.disabled = !(state.mode === "complete" && state.score >= L.target && state.levelIndex < LEVELS.length - 1);
+      ui.startBtn.textContent = state.mode === "idle" ? "Start Level" : "Restart Level";
+
+      ui.levelDots.innerHTML = "";
+      LEVELS.forEach((_, i) => {
+        const dot = document.createElement("div");
+        dot.className = "levelDot" + (i < state.levelIndex ? " done" : i === state.levelIndex ? " active" : "");
+        ui.levelDots.appendChild(dot);
+      });
+    }
+
+    function logEvent(text) {
+      const div = document.createElement("div");
+      div.className = "logLine";
+      div.innerHTML = text;
+      ui.eventLog.prepend(div);
+      while (ui.eventLog.children.length > 8) ui.eventLog.removeChild(ui.eventLog.lastChild);
+    }
+
+    function setMessage(html) {
+      ui.message.innerHTML = html;
+    }
+
+    function resetLevel() {
+      state.score = 0;
+      state.queue = [];
+      state.current = null;
+      state.mode = "idle";
+      state.eventCount = 0;
+      state.flight = null;
+      ui.eventLog.innerHTML = "";
+      clearRunGeometry();
+      buildSlab();
+      setMessage(`Start ${level().name}. Green face gives +1; red face gives −1.`);
+      updateUI();
+    }
+
+    function startLevel() {
+      resetLevel();
+      const L = level().L;
+      const start = new THREE.Vector3(
+        (Math.random() - 0.5) * Math.min(1.8, L),
+        (Math.random() - 0.5) * Math.min(1.8, L),
+        L * (0.25 + 0.5 * Math.random())
+      );
+      state.current = { id: cryptoRandomId(), pos: start, generation: 0, parent: null };
+      makeActiveDot().position.copy(start);
+      state.mode = "aiming";
+      logEvent("Source neutron born inside the slab. Choose its first direction.");
+      setMessage("Your turn: click a point in space to aim. Drag to orbit before committing.");
+      updateUI();
+    }
+
+    function cryptoRandomId() {
+      return Math.random().toString(36).slice(2, 10);
+    }
+
+    function sampleEvent() {
+      const r = Math.random();
+      const L = level();
+      if (r < L.ps) return "scatter";
+      if (r < L.ps + L.pa) return "absorb";
+      return "fission";
+    }
+
+    function advanceFromAim(direction) {
+      if (!state.current || state.mode !== "aiming") return;
+      direction.normalize();
+      const L = level().L;
+      const start = state.current.pos.clone();
+      const freePath = randExp(1);
+
+      let tBoundary = Infinity;
+      let boundary = null;
+      if (direction.z > 1e-8) {
+        tBoundary = (L - start.z) / direction.z;
+        boundary = "good";
+      } else if (direction.z < -1e-8) {
+        tBoundary = (0 - start.z) / direction.z;
+        boundary = "bad";
+      }
+
+      let end, outcome;
+      if (tBoundary >= 0 && tBoundary < freePath) {
+        end = start.clone().addScaledVector(direction, tBoundary);
+        outcome = boundary === "good" ? "goodEscape" : "badEscape";
+      } else {
+        end = start.clone().addScaledVector(direction, freePath);
+        outcome = sampleEvent();
+      }
+
+      state.mode = "flying";
+      state.flight = {
+        start,
+        end,
+        outcome,
+        t: 0,
+        duration: Math.max(0.28, Math.min(1.0, start.distanceTo(end) / 2.2)),
+        neutron: state.current
+      };
+
+      if (state.aimLine) {
+        world.remove(state.aimLine);
+        state.aimLine.geometry.dispose();
+        state.aimLine.material.dispose();
+        state.aimLine = null;
+      }
+      ui.crosshair.style.display = "none";
+      setMessage("Flight in progress. The path length is an exponential random draw.");
+      updateUI();
+    }
+
+    function finishFlight() {
+      const f = state.flight;
+      const L = level();
+      let color = COLORS.scatter;
+      let text = "";
+
+      state.eventCount++;
+      if (state.eventCount > L.maxEvents) {
+        makeLine(f.start, f.end, COLORS.gray, 0.35);
+        makeSphere(f.end, COLORS.gray, 0.06, 0.75);
+        state.current = null;
+        state.queue = [];
+        state.mode = "complete";
+        text = "Event limit reached. The genealogy was truncated to keep the toy simulation playable.";
+        logEvent(text);
+        setMessage("Round ended by event cap. Restart or adjust your aiming strategy.");
+        state.flight = null;
+        updateUI();
+        return;
+      }
+
+      switch (f.outcome) {
+        case "goodEscape":
+          color = COLORS.good;
+          state.score += 1;
+          makeLine(f.start, f.end, color, 0.72);
+          makeSphere(f.end, color, 0.075, 0.95);
+          text = `<b style="color:#4dff9a">+1 good escape</b> through z=L.`;
+          logEvent(text);
+          pickNextNeutron();
+          break;
+        case "badEscape":
+          color = COLORS.bad;
+          state.score -= 1;
+          makeLine(f.start, f.end, color, 0.70);
+          makeSphere(f.end, color, 0.075, 0.95);
+          text = `<b style="color:#ff5868">−1 wrong-way escape</b> through z=0.`;
+          logEvent(text);
+          pickNextNeutron();
+          break;
+        case "scatter":
+          color = COLORS.scatter;
+          makeLine(f.start, f.end, color, 0.46);
+          makeSphere(f.end, color, 0.046, 0.85);
+          state.current.pos = f.end.clone();
+          state.mode = "aiming";
+          text = `<b style="color:#4da3ff">Scatter.</b> The neutron survived. Aim again.`;
+          logEvent(text);
+          setMessage("Scatter: you got another decision. Click to choose the new direction.");
+          break;
+        case "absorb":
+          color = COLORS.absorb;
+          makeLine(f.start, f.end, color, 0.38);
+          makeSphere(f.end, color, 0.064, 0.90);
+          text = `<b style="color:#b8c0cd">Absorbed.</b> This lineage ended.`;
+          logEvent(text);
+          pickNextNeutron();
+          break;
+        case "fission":
+          color = COLORS.fission;
+          makeLine(f.start, f.end, color, 0.62);
+          makeSphere(f.end, color, 0.095, 1);
+          const n = daughterCount(L.nu);
+          for (let i = 0; i < n; i++) {
+            const jitter = isotropicDirection().multiplyScalar(0.035 * (i + 1));
+            state.queue.unshift({
+              id: cryptoRandomId(),
+              pos: f.end.clone().add(jitter),
+              generation: f.neutron.generation + 1,
+              parent: f.neutron.id
+            });
+          }
+          text = `<b style="color:#ffc24d">Fission.</b> This neutron produced ${n} daughters. Depth-first recursion continues.`;
+          logEvent(text);
+          pickNextNeutron();
+          break;
+      }
+
+      state.flight = null;
+      updateActiveDot();
+      updateUI();
+    }
+
+    function pickNextNeutron() {
+      if (state.queue.length > 0) {
+        state.current = state.queue.shift();
+        state.mode = "aiming";
+        setMessage(`New daughter selected, generation ${state.current.generation}. Click to aim this lineage.`);
+      } else {
+        state.current = null;
+        state.mode = "complete";
+        const passed = state.score >= level().target;
+        if (passed) {
+          const last = state.levelIndex === LEVELS.length - 1;
+          setMessage(last ? "You cleared the final level. The genealogy escaped the critical room." : "Level cleared. Advance to the next slab.");
+          logEvent(`<b style="color:#4dff9a">Level complete.</b> Final score ${state.score}.`);
+        } else {
+          setMessage(`Round over. Final score ${state.score}; target is +${level().target}. Restart and try a more direct leakage strategy.`);
+          logEvent(`<b style="color:#ff5868">Level failed.</b> Final score ${state.score}.`);
+        }
+      }
+    }
+
+    function updateActiveDot() {
+      if (!state.activeDot) makeActiveDot();
+      if (state.current) {
+        state.activeDot.visible = true;
+        state.activeDot.position.copy(state.current.pos);
+      } else {
+        state.activeDot.visible = false;
+      }
+    }
+
+    function updateAimPreview(clientX, clientY) {
+      if (state.mode !== "aiming" || !state.current) {
+        ui.crosshair.style.display = "none";
+        return;
+      }
+
+      const point = projectToAimPlane(clientX, clientY);
+      if (!point) return;
+      state.aimPoint = point;
+
+      ui.crosshair.style.display = "block";
+      ui.crosshair.style.left = `${clientX}px`;
+      ui.crosshair.style.top = `${clientY}px`;
+
+      if (!state.aimLine) {
+        const geo = new THREE.BufferGeometry().setFromPoints([state.current.pos, point]);
+        const mat = new THREE.LineDashedMaterial({ color: COLORS.aim, dashSize: 0.08, gapSize: 0.05, transparent: true, opacity: 0.88 });
+        state.aimLine = new THREE.Line(geo, mat);
+        state.aimLine.computeLineDistances();
+        world.add(state.aimLine);
+      } else {
+        state.aimLine.geometry.setFromPoints([state.current.pos, point]);
+        state.aimLine.computeLineDistances();
+      }
+    }
+
+    function projectToAimPlane(clientX, clientY) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+
+      const normal = camera.getWorldDirection(tempVec).clone().normalize();
+      aimPlane.setFromNormalAndCoplanarPoint(normal, state.current.pos);
+      const point = new THREE.Vector3();
+      raycaster.ray.intersectPlane(aimPlane, point);
+      if (!point || point.distanceTo(state.current.pos) < 0.05) return null;
+      return point;
+    }
+
+    function pointerDown(e) {
+      state.dragStart = { x: e.clientX, y: e.clientY, theta: state.orbit.theta, phi: state.orbit.phi };
+      state.dragging = false;
+    }
+
+    function pointerMove(e) {
+      if (state.dragStart) {
+        const dx = e.clientX - state.dragStart.x;
+        const dy = e.clientY - state.dragStart.y;
+        if (Math.hypot(dx, dy) > 5) state.dragging = true;
+        if (state.dragging) {
+          state.orbit.theta = state.dragStart.theta - dx * 0.006;
+          state.orbit.phi = Math.max(0.22, Math.min(Math.PI - 0.22, state.dragStart.phi + dy * 0.006));
+          updateCamera();
+        }
+      }
+      updateAimPreview(e.clientX, e.clientY);
+    }
+
+    function pointerUp(e) {
+      const wasDragging = state.dragging;
+      state.dragStart = null;
+      state.dragging = false;
+      if (!wasDragging && state.mode === "aiming" && state.current) {
+        const point = projectToAimPlane(e.clientX, e.clientY);
+        if (!point) return;
+        const dir = point.clone().sub(state.current.pos).normalize();
+        advanceFromAim(dir);
+      }
+    }
+
+    function onWheel(e) {
+      e.preventDefault();
+      state.orbit.radius = Math.max(3.2, Math.min(18, state.orbit.radius * (e.deltaY > 0 ? 1.08 : 0.92)));
+      updateCamera();
+    }
+
+    function animate(ts) {
+      requestAnimationFrame(animate);
+      if (!animate.last) animate.last = ts;
+      const dt = Math.min(0.05, (ts - animate.last) / 1000);
+      animate.last = ts;
+
+      if (state.flight && state.mode === "flying") {
+        const f = state.flight;
+        f.t += dt * state.speed / f.duration;
+        const a = Math.min(1, f.t);
+        const eased = 1 - Math.pow(1 - a, 3);
+        const pos = f.start.clone().lerp(f.end, eased);
+        if (!state.activeDot) makeActiveDot();
+        state.activeDot.visible = true;
+        state.activeDot.position.copy(pos);
+        if (a >= 1) finishFlight();
+      }
+
+      if (state.activeDot && state.activeDot.visible) {
+        const s = 1 + 0.10 * Math.sin(ts * 0.008);
+        state.activeDot.scale.setScalar(s);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    function initStars() {
+      const geo = new THREE.BufferGeometry();
+      const pts = [];
+      for (let i = 0; i < 700; i++) {
+        const r = 35 + Math.random() * 45;
+        const dir = isotropicDirection();
+        pts.push(dir.x * r, dir.y * r, dir.z * r);
+      }
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+      const mat = new THREE.PointsMaterial({ color: 0x9eb8ff, size: 0.04, transparent: true, opacity: 0.55 });
+      const stars = new THREE.Points(geo, mat);
+      scene.add(stars);
+    }
+
+    function resize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    ui.startBtn.addEventListener("click", startLevel);
+    ui.resetBtn.addEventListener("click", resetLevel);
+    ui.nextBtn.addEventListener("click", () => {
+      if (state.levelIndex < LEVELS.length - 1) {
+        state.levelIndex++;
+        resetLevel();
+      }
+    });
+    ui.speedSelect.addEventListener("change", () => { state.speed = Number(ui.speedSelect.value); });
+
+    window.addEventListener("resize", resize);
+    renderer.domElement.addEventListener("pointerdown", pointerDown);
+    window.addEventListener("pointermove", pointerMove);
+    window.addEventListener("pointerup", pointerUp);
+    renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space" && state.flight) {
+        e.preventDefault();
+        state.flight.t = 1;
+      }
+    });
+
+    initStars();
+    buildSlab();
+    updateUI();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
